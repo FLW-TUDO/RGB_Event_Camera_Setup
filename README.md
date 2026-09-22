@@ -2,12 +2,17 @@
 
 Launch files, recording scripts, calibration workflow, and setup documentation for a synchronized RGB + stereo event camera system under ROS Noetic.
 
-## Supported Hardware
+| Component | Model | Configuration |
+|---|---|---|
+| RGB camera | IDS UI304xCP-C | Monocular |
+| Event cameras | iniVation DVXplorer | 2 × cameras, stereo pair |
+| Event cameras | IDS UE-39B0XCP-E-GL | 2 × cameras, stereo pair |
+| Event camera | Prophesee EVK4 | Single camera |
+| Event camera | Prophesee EVK3-HD | Single camera |
+| Event camera | iniVation DVXplorer | Single camera |
+| Event camera | iniVation DAVIS346 | Single camera |
+| Event camera | CenturyArks VGA | Single camera |
 
-| Component | Model |
-|-----------|-------|
-| RGB camera | IDS UI304xCP-C |
-| Event cameras | 2 x iniVation DVXplorer (stereo pair) |
 
 ## Platform Support
 
