@@ -149,3 +149,97 @@ Increase `timeOffsetPadding` in `kalibr_calibrate_imu_camera.py`. Higher value =
 
 - Ensure `--freq_hz` is low enough that checkerboard corners are sharp in reconstructed frames
 - Check that cam1/cam2 folders contain enough images with visible corners
+
+---
+
+## D455 + EVK4
+
+Camera mapping: **cam0** = D455 colour, **cam1** = EVK4 (reconstructed frames).
+
+### Is hardware sync needed?
+
+Not for intrinsics/extrinsics. Kalibr pairs images by timestamp, so both cameras only need the
+**same clock**, and the board must not move much within the residual sync error:
+
+- The recorder maps EVK4 device time onto host time (software sync, a few ms error); the D455
+  bag is on host time too. Events are reconstructed exactly at the D455 frame times (below).
+- Move the board **slowly**, or pause at each pose — then a few ms of offset is irrelevant.
+- D455 fps is free to choose (5/15/30). It doesn't affect accuracy, only how many frames you get;
+  15 fps is plenty. Keep D455 exposure short (auto-exposure off) to avoid motion blur.
+- Hardware sync (D455 sync pin → EVK4 trigger-in) only matters for sub-ms alignment of moving
+  scenes, e.g. later data fusion — not for calibration. Camera–IMU calibration is the exception
+  where time offset matters, and Kalibr estimates it there anyway.
+
+### 1 — Record
+
+Inside the `camera_driver` container (cameras fixed, board moved slowly across the full FOV of both):
+
+```bash
+rosrun rgb_event_camera_system record_calib_d455_evk4.sh 15
+export CALIB_DIR=/calib/calib_d455_evk4_<timestamp>   # printed at the end
+```
+
+### 2 — Extract D455 frames → cam0
+
+```bash
+mkdir -p $CALIB_DIR/images
+python3 scripts/extract_rgb_img_from_bag.py \
+  --topic /d455/color/image_raw --bag $CALIB_DIR/d455.bag --output_file $CALIB_DIR/images/cam0
+```
+
+### 3 — Reconstruct EVK4 frames at the D455 timestamps → cam1
+
+```bash
+# D455 frame times (us) that fall inside the EVK4 recording
+python3 -c "
+import h5py, os, sys
+d = sys.argv[1]; t = h5py.File(d + '/events_evk4.h5')['t']; t0, t1 = t[0], t[-1]
+ts = sorted(int(f[:-4]) // 1000 for f in os.listdir(d + '/images/cam0'))
+open(d + '/d455_ts.txt', 'w').write('\n'.join(str(x) for x in ts if t0 < x < t1))
+" $CALIB_DIR
+
+cd ~/event_camera/e2calib
+python python/offline_reconstruction.py \
+  --h5file $CALIB_DIR/events_evk4.h5 --height 720 --width 1280 \
+  --timestamps_file $CALIB_DIR/d455_ts.txt \
+  --output_folder $CALIB_DIR/images --use_gpu
+mv $CALIB_DIR/images/e2calib $CALIB_DIR/images/cam1
+```
+
+### 4 — Subsample matched pairs
+
+Don't use Kalibr's `--bag-freq`: it thins out each camera separately, so the remaining frames
+no longer match in time ("Cameras are not connected through mutual observations"). Keep every
+4th matched pair instead (hardlinks, no extra disk):
+
+```bash
+mkdir -p $CALIB_DIR/kalibr && cp ~/eventrec/calib_board/aprilgrid_6x6_88mm.yaml $CALIB_DIR/kalibr/
+python3 - $CALIB_DIR <<'PY'
+import os, sys
+d = sys.argv[1]; src, dst = d + '/images', d + '/kalibr/pairs'
+cam0 = {f[:16]: f for f in os.listdir(src + '/cam0')}            # key: microseconds
+pairs = sorted((f, cam0[f[:16]]) for f in os.listdir(src + '/cam1') if f[:16] in cam0)
+for c in ('cam0', 'cam1'): os.makedirs(f'{dst}/{c}', exist_ok=True)
+for f1, f0 in pairs[::4]:
+    for c, f in (('cam0', f0), ('cam1', f1)):
+        p = f'{dst}/{c}/{f}'; os.path.exists(p) or os.link(f'{src}/{c}/{f}', p)
+print(len(pairs[::4]), 'pairs kept')
+PY
+```
+
+### 5 — Kalibr
+
+The `kalibr:latest` entrypoint ignores commands, so override it:
+
+```bash
+docker run --rm -v $CALIB_DIR/kalibr:/data --entrypoint bash kalibr:latest -c '
+  source /catkin_ws/devel/setup.bash && cd /data && export KALIBR_MANUAL_FOCAL_LENGTH_INIT=0
+  rosrun kalibr kalibr_bagcreater --folder /data/pairs --output-bag /data/pairs.bag
+  rosrun kalibr kalibr_calibrate_cameras --target /data/aprilgrid_6x6_88mm.yaml \
+    --models pinhole-radtan pinhole-radtan --topics /cam0/image_raw /cam1/image_raw \
+    --bag /data/pairs.bag --dont-show-report'
+```
+
+Result: `kalibr/pairs-camchain.yaml` (intrinsics + `T_cn_cnm1`), report in `pairs-report-cam.pdf`.
+Aim for reprojection error below ~0.5 px (D455) / ~1 px (EVK4). Higher → hold the board still
+at each pose, fill the EVK4's narrow view, and cover the image corners.

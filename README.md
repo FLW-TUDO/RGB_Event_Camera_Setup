@@ -12,6 +12,7 @@ Launch files, recording scripts, calibration workflow, and setup documentation f
 | Event camera | iniVation DVXplorer | Single camera |
 | Event camera | iniVation DAVIS346 | Single camera |
 | Event camera | CenturyArks VGA | Single camera |
+| RGB-D camera | Intel RealSense D455 | Colour (global shutter) + optional depth |
 
 
 ## Platform Support
@@ -120,6 +121,20 @@ cameras are plugged in):
 rosrun rgb_event_camera_system preview_exposure.sh [rgb_exposure_ms] [rgb_gain] [--bias 0-4]
 ```
 
+### Launch Intel RealSense D455
+
+Driver: `ros-noetic-realsense2-camera` (in the `camera_driver` Docker image). Colour only by
+default; depth is off so the IR projector doesn't trigger events on a nearby event camera.
+
+```bash
+roslaunch rgb_event_camera_system d455.launch view:=true            # 1280x720 @ 30 fps
+roslaunch rgb_event_camera_system d455.launch fps:=15 depth:=true   # + /d455/depth/image_rect_raw
+rostopic hz /d455/color/image_raw
+```
+
+Exposure/white balance can be changed live with `rosrun rqt_reconfigure rqt_reconfigure`
+(`/d455/rgb_camera`). Turn auto-exposure off and keep exposure short for calibration.
+
 ### Check Topics
 
 ```bash
@@ -163,6 +178,24 @@ RGB_GAIN=2.0 ./scripts/record_docker.sh 15 30 fast_pass
 ```
 
 Bags are saved to `~/bags/` on the host (native) or `/bags/` in the container.
+
+### Calibration recording: D455 + Prophesee EVK4 (Docker)
+
+```bash
+rosrun rgb_event_camera_system record_calib_d455_evk4.sh 15   # D455 fps; ENTER starts, Ctrl-C stops
+```
+
+Writes to `$CALIB_DIR/calib_d455_evk4_<timestamp>/` (`/calib` in the container):
+
+| File | Content |
+|------|---------|
+| `d455.bag` | `/d455/color/image_raw` (`rgb8`, 1280x720) |
+| `events_evk4.h5` | EVK4 events in e2calib format (`x, y, p, t[us]`), timestamps on host clock |
+
+`run_camera_driver.sh` mounts this package into the container (`SETUP_PKG`, default
+`~/eventrec/RGB_Event_Camera_Setup/src/rgb_event_camera_system`), so `rosrun` finds it.
+The EVK4 is read through eventcv (no ROS driver) and written straight to H5, so the bag → H5
+conversion step is skipped. See [docs/calibration.md](docs/calibration.md#d455--evk4).
 
 ### Recorded Topics
 

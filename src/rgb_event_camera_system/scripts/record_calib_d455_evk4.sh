@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Calibration recording for D455 (colour) + Prophesee EVK4, INSIDE the camera_driver container.
+#   D455 colour -> ${OUT}/d455.bag          (/d455/color/image_raw)
+#   EVK4 events -> ${OUT}/events_evk4.h5    (e2calib format, host-clock timestamps)
+#
+# Usage: rosrun rgb_event_camera_system record_calib_d455_evk4.sh [d455_fps] [--no-view]
+#   d455_fps: 5, 15, 30 (default 15)
+# Press ENTER to start recording, Ctrl-C to stop.
+
+set -e
+FPS="${1:-15}"
+VIEW=true
+for a in "$@"; do [ "$a" = "--no-view" ] && VIEW=false; done
+[ -n "$DISPLAY" ] || VIEW=false
+
+OUT="${CALIB_DIR:-/calib}/calib_d455_evk4_$(date +%Y%m%d_%H%M%S)"
+mkdir -p "$OUT"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+lsusb | grep -q "8086:0b5c" || { echo "ERROR: D455 not found (lsusb 8086:0b5c)"; exit 1; }
+lsusb | grep -q -E "04b4:00f[45]" || { echo "ERROR: EVK4 not found (lsusb 04b4:00f4/00f5)"; exit 1; }
+
+echo "============================================"
+echo " Calibration recording: D455 @ ${FPS} fps + EVK4"
+echo "  Output: ${OUT}"
+echo "============================================"
+
+roscore & ROSCORE_PID=$!
+sleep 2
+roslaunch rgb_event_camera_system d455.launch fps:="$FPS" view:="$VIEW" & LAUNCH_PID=$!
+
+cleanup() {
+    trap - INT TERM
+    echo; echo "Stopping..."
+    kill -INT $BAG_PID $EVK_PID 2>/dev/null || true
+    wait $BAG_PID $EVK_PID 2>/dev/null || true   # let EVK4 finish writing its time offset
+    kill $LAUNCH_PID 2>/dev/null || true; sleep 2
+    kill $ROSCORE_PID 2>/dev/null || true; wait 2>/dev/null || true
+    [ -n "${HOST_UID:-}" ] && chown -R "${HOST_UID}:${HOST_GID}" "$OUT" 2>/dev/null || true
+    echo "Saved: ${OUT}/d455.bag  ${OUT}/events_evk4.h5"
+    exit 0
+}
+trap cleanup INT TERM
+
+sleep 5
+echo; echo "D455 streaming. Press ENTER to start recording (EVK4 opens then)."
+read -r
+
+EVK_ARGS=""; [ "$VIEW" = false ] && EVK_ARGS="--no-view"
+python3 "$HERE/evk4_record_h5.py" "$OUT/events_evk4.h5" $EVK_ARGS & EVK_PID=$!
+rosbag record --output-name="$OUT/d455" --buffsize=1024 --lz4 /d455/color/image_raw /rosout & BAG_PID=$!
+wait $BAG_PID; cleanup
