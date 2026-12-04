@@ -194,6 +194,26 @@ Writes to `$CALIB_DIR/calib_d455_evk4_<timestamp>/` (`/calib` in the container):
 | `d455.bag` | `/d455/color/image_raw` (`rgb8`, 1280x720) |
 | `events_evk4.h5` | EVK4 events in e2calib format (`x, y, p, t[us]`), timestamps on host clock |
 
+### RGB-D + events recording: D455 (colour + depth) + EVK4 (Docker)
+
+For RGB-D + event datasets (e.g. Event6D). Not hardware-synced: both share the host clock (a few ms).
+
+```bash
+rosrun rgb_event_camera_system record_rgbd_d455_evk4.sh 15    # ENTER starts, Ctrl-C stops
+D455_EMITTER=1 rosrun rgb_event_camera_system record_rgbd_d455_evk4.sh 15   # IR projector on
+```
+
+Writes to `$BAG_DIR/rgbd_d455_evk4_<timestamp>/` (`/bags` in the container):
+
+| File | Content |
+|------|---------|
+| `d455.bag` | `/d455/color/image_raw`, `/d455/aligned_depth_to_color/image_raw` (16-bit mm, aligned to colour), both `camera_info`, `/tf_static` |
+| `events_evk4.h5` | EVK4 events (`x, y, p, t[us]`), timestamps on host clock |
+
+The D455 IR projector is **off** by default here: when on, about 90 % of EVK4 events are its dot
+pattern (24.6 vs 1.8 M events/s measured). Without it, depth is weaker on textureless surfaces.
+About 35 MB/s of bag at 15 fps — use `/bags` on the SharedSSD.
+
 `run_camera_driver.sh` mounts this package into the container (`SETUP_PKG`, default
 `~/eventrec/RGB_Event_Camera_Setup/src/rgb_event_camera_system`), so `rosrun` finds it.
 The EVK4 is read through eventcv (no ROS driver) and written straight to H5, so the bag → H5
