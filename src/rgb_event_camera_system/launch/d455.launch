@@ -7,6 +7,15 @@
   <arg name="height" default="720"/>
   <arg name="depth"  default="false"/>
   <arg name="view"   default="false"/>
+  <!-- Manual exposure by default: auto-exposure changes brightness/blur mid-calibration.
+       exposure is in units of 0.1 ms (100 = 10 ms). Still tunable live via rqt_reconfigure. -->
+  <arg name="auto_exposure" default="false"/>
+  <arg name="exposure"      default="100" doc="0.1 ms units, 1-10000"/>
+  <arg name="gain"          default="64"  doc="0-128"/>
+
+  <param name="/d455/rgb_camera/enable_auto_exposure" value="$(arg auto_exposure)"/>
+  <param name="/d455/rgb_camera/exposure"             value="$(arg exposure)"/>
+  <param name="/d455/rgb_camera/gain"                 value="$(arg gain)"/>
 
   <include file="$(find realsense2_camera)/launch/rs_camera.launch">
     <arg name="camera"          value="d455"/>

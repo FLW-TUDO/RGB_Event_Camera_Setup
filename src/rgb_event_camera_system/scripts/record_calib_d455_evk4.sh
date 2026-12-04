@@ -5,6 +5,7 @@
 #
 # Usage: rosrun rgb_event_camera_system record_calib_d455_evk4.sh [d455_fps] [--no-view]
 #   d455_fps: 5, 15, 30 (default 15)
+#   D455_EXPOSURE (0.1 ms units, default 100 = 10 ms), D455_GAIN (0-128, default 64); auto-exposure is off
 # Press ENTER to start recording, Ctrl-C to stop.
 
 set -e
@@ -21,13 +22,14 @@ lsusb | grep -q "8086:0b5c" || { echo "ERROR: D455 not found (lsusb 8086:0b5c)";
 lsusb | grep -q -E "04b4:00f[45]" || { echo "ERROR: EVK4 not found (lsusb 04b4:00f4/00f5)"; exit 1; }
 
 echo "============================================"
-echo " Calibration recording: D455 @ ${FPS} fps + EVK4"
+echo " Calibration recording: D455 @ ${FPS} fps (exposure ${D455_EXPOSURE:-100} x0.1ms) + EVK4"
 echo "  Output: ${OUT}"
 echo "============================================"
 
 roscore & ROSCORE_PID=$!
 sleep 2
-roslaunch rgb_event_camera_system d455.launch fps:="$FPS" view:="$VIEW" & LAUNCH_PID=$!
+roslaunch rgb_event_camera_system d455.launch fps:="$FPS" view:="$VIEW" \
+    exposure:="${D455_EXPOSURE:-100}" gain:="${D455_GAIN:-64}" & LAUNCH_PID=$!
 
 cleanup() {
     trap - INT TERM

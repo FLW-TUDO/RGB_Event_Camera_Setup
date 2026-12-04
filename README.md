@@ -132,8 +132,9 @@ roslaunch rgb_event_camera_system d455.launch fps:=15 depth:=true   # + /d455/de
 rostopic hz /d455/color/image_raw
 ```
 
-Exposure/white balance can be changed live with `rosrun rqt_reconfigure rqt_reconfigure`
-(`/d455/rgb_camera`). Turn auto-exposure off and keep exposure short for calibration.
+Auto-exposure is **off** by default; set `exposure:=` (units of 0.1 ms, default 100 = 10 ms) and
+`gain:=` (0–128, default 64), or `auto_exposure:=true`. Fine-tune live with
+`rosrun rqt_reconfigure rqt_reconfigure` (`/d455/rgb_camera`).
 
 ### Check Topics
 
@@ -183,6 +184,7 @@ Bags are saved to `~/bags/` on the host (native) or `/bags/` in the container.
 
 ```bash
 rosrun rgb_event_camera_system record_calib_d455_evk4.sh 15   # D455 fps; ENTER starts, Ctrl-C stops
+D455_EXPOSURE=50 D455_GAIN=80 rosrun rgb_event_camera_system record_calib_d455_evk4.sh 15   # 5 ms
 ```
 
 Writes to `$CALIB_DIR/calib_d455_evk4_<timestamp>/` (`/calib` in the container):
