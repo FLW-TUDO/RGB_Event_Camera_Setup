@@ -12,7 +12,7 @@ Launch files, recording scripts, calibration workflow, and setup documentation f
 | Event camera | iniVation DVXplorer | Single camera |
 | Event camera | iniVation DAVIS346 | Single camera |
 | Event camera | CenturyArks VGA | Single camera |
-| RGB-D camera | Intel RealSense D455 | Colour (global shutter) + optional depth |
+| RGB-D camera | Intel RealSense D455 / D435i | Colour + optional depth |
 
 
 ## Platform Support
@@ -121,20 +121,32 @@ cameras are plugged in):
 rosrun rgb_event_camera_system preview_exposure.sh [rgb_exposure_ms] [rgb_gain] [--bias 0-4]
 ```
 
-### Launch Intel RealSense D455
+### Launch Intel RealSense (D455 / D435i / D435)
 
 Driver: `ros-noetic-realsense2-camera` (in the `camera_driver` Docker image). Colour only by
 default; depth is off so the IR projector doesn't trigger events on a nearby event camera.
+`camera:=` sets the topic namespace — use the model name (`d455`, `d435i`, `d435`); the recording
+scripts detect it automatically.
 
 ```bash
-roslaunch rgb_event_camera_system d455.launch view:=true            # 1280x720 @ 30 fps
-roslaunch rgb_event_camera_system d455.launch fps:=15 depth:=true   # + /d455/depth/image_rect_raw
-rostopic hz /d455/color/image_raw
+roslaunch rgb_event_camera_system realsense.launch camera:=d435i view:=true            # 1280x720 @ 30 fps
+roslaunch rgb_event_camera_system realsense.launch camera:=d435i fps:=15 depth:=true   # + aligned depth
+rostopic hz /d435i/color/image_raw
 ```
 
 Auto-exposure is **off** by default; set `exposure:=` (units of 0.1 ms, default 100 = 10 ms) and
 `gain:=` (0–128, default 64), or `auto_exposure:=true`. Fine-tune live with
-`rosrun rqt_reconfigure rqt_reconfigure` (`/d455/rgb_camera`).
+`rosrun rqt_reconfigure rqt_reconfigure` (`/<camera>/rgb_camera`).
+
+| Model | Colour shutter | Colour fps at 1280x720 | Note |
+|---|---|---|---|
+| D455 | global | 5 / 15 / 30 | best for calibration with a moving board |
+| D435i | **rolling** | 6 / 15 / 30 | hold the board still at each pose when calibrating |
+
+**RealSense Viewer (host, not Docker):** built from source in `~/eventrec/librealsense` (v2.59.2,
+libusb backend — no kernel patches needed): `realsense-viewer`. Close it before starting a
+recording; only one program can open the camera. Don't accept firmware updates it offers unless
+needed — the Docker driver is librealsense 2.50.
 
 ### Check Topics
 
@@ -180,44 +192,58 @@ RGB_GAIN=2.0 ./scripts/record_docker.sh 15 30 fast_pass
 
 Bags are saved to `~/bags/` on the host (native) or `/bags/` in the container.
 
-### Calibration recording: D455 + Prophesee EVK4 (Docker)
+### Calibration recording: RealSense + Prophesee EVK4 (Docker)
 
-```bash
-rosrun rgb_event_camera_system record_calib_d455_evk4.sh 15   # D455 fps; ENTER starts, Ctrl-C stops
-D455_EXPOSURE=50 D455_GAIN=80 rosrun rgb_event_camera_system record_calib_d455_evk4.sh 15   # 5 ms
-```
+1. On the host, check the SharedSSD is mounted (otherwise recordings fill the system disk), then
+   start the container:
+   ```bash
+   df -h /mnt/1tb                         # must show /dev/nvme0n1p2, not the root disk
+   cd ~/eventrec/event_cam_setup
+   ./run_camera_driver.sh /mnt/1tb/bags   # /calib = /mnt/1tb/calibration, /bags = /mnt/1tb/bags
+   ```
+2. Inside the container, start the recorder. It detects the RealSense model and the EVK4, starts the
+   colour stream and waits:
+   ```bash
+   rosrun rgb_event_camera_system record_calib_realsense_evk4.sh 15            # 15 fps
+   RS_EXPOSURE=50 RS_GAIN=80 rosrun rgb_event_camera_system record_calib_realsense_evk4.sh 15   # 5 ms
+   ```
+3. Press **ENTER** to start recording (the EVK4 opens and a preview window appears), move the board
+   slowly through the view of both cameras, then **Ctrl-C** to stop. The output folder is printed.
 
-Writes to `$CALIB_DIR/calib_d455_evk4_<timestamp>/` (`/calib` in the container):
+Writes to `$CALIB_DIR/calib_<cam>_evk4_<timestamp>/` (`/calib` in the container), `<cam>` = `d435i`, `d455`, …:
 
 | File | Content |
 |------|---------|
-| `d455.bag` | `/d455/color/image_raw` (`rgb8`, 1280x720) |
+| `<cam>.bag` | `/<cam>/color/image_raw` (`rgb8`, 1280x720) + `camera_info` |
 | `events_evk4.h5` | EVK4 events in e2calib format (`x, y, p, t[us]`), timestamps on host clock |
 
-### RGB-D + events recording: D455 (colour + depth) + EVK4 (Docker)
+Then process it with [docs/calibration.md](docs/calibration.md#realsense--evk4).
+
+### RGB-D + events recording: RealSense (colour + depth) + EVK4 (Docker)
 
 For RGB-D + event datasets (e.g. Event6D). Not hardware-synced: both share the host clock (a few ms).
+Start the container as in step 1 above, then:
 
 ```bash
-rosrun rgb_event_camera_system record_rgbd_d455_evk4.sh 15    # ENTER starts, Ctrl-C stops
-D455_EMITTER=1 rosrun rgb_event_camera_system record_rgbd_d455_evk4.sh 15   # IR projector on
+rosrun rgb_event_camera_system record_rgbd_realsense_evk4.sh 15    # ENTER starts, Ctrl-C stops
+RS_EMITTER=1 rosrun rgb_event_camera_system record_rgbd_realsense_evk4.sh 15   # IR projector on
 ```
 
-Writes to `$BAG_DIR/rgbd_d455_evk4_<timestamp>/` (`/bags` in the container):
+Writes to `$BAG_DIR/rgbd_<cam>_evk4_<timestamp>/` (`/bags` in the container):
 
 | File | Content |
 |------|---------|
-| `d455.bag` | `/d455/color/image_raw`, `/d455/aligned_depth_to_color/image_raw` (16-bit mm, aligned to colour), both `camera_info`, `/tf_static` |
+| `<cam>.bag` | `/<cam>/color/image_raw`, `/<cam>/aligned_depth_to_color/image_raw` (16-bit mm, aligned to colour), both `camera_info`, `/tf_static` |
 | `events_evk4.h5` | EVK4 events (`x, y, p, t[us]`), timestamps on host clock |
 
-The D455 IR projector is **off** by default here: when on, about 90 % of EVK4 events are its dot
-pattern (24.6 vs 1.8 M events/s measured). Without it, depth is weaker on textureless surfaces.
-About 35 MB/s of bag at 15 fps — use `/bags` on the SharedSSD.
+The IR projector is **off** by default here: when on, about 90 % of EVK4 events are its dot
+pattern (24.6 vs 1.8 M events/s measured with the D455). Without it, depth is weaker on textureless
+surfaces. About 35 MB/s of bag at 15 fps — use `/bags` on the SharedSSD.
 
 `run_camera_driver.sh` mounts this package into the container (`SETUP_PKG`, default
 `~/eventrec/RGB_Event_Camera_Setup/src/rgb_event_camera_system`), so `rosrun` finds it.
 The EVK4 is read through eventcv (no ROS driver) and written straight to H5, so the bag → H5
-conversion step is skipped. See [docs/calibration.md](docs/calibration.md#d455--evk4).
+conversion step is skipped.
 
 ### Recorded Topics
 

@@ -2,7 +2,7 @@
 """
 Record the Prophesee EVK4 (via eventcv) straight to an e2calib-format H5 (x, y, p, t[us]),
 with timestamps shifted onto host wall-clock time so they line up with rosbag stamps
-(e.g. the D455 colour images). Skips the bag->H5 conversion step entirely.
+(e.g. the RealSense colour images). Skips the bag->H5 conversion step entirely.
 
 Usage:
     evk4_record_h5.py OUT.h5 [--serial 00052259] [--no-view]

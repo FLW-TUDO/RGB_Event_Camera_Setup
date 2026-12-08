@@ -152,21 +152,25 @@ Increase `timeOffsetPadding` in `kalibr_calibrate_imu_camera.py`. Higher value =
 
 ---
 
-## D455 + EVK4
+## RealSense + EVK4
 
-Camera mapping: **cam0** = D455 colour, **cam1** = EVK4 (reconstructed frames).
+Camera mapping: **cam0** = RealSense colour (D435i / D455), **cam1** = EVK4 (reconstructed frames).
+Below, `$CAM` is the model name the recorder detected (`d435i`, `d455`, …): it is in the folder name,
+the bag name and the topic.
 
 ### Is hardware sync needed?
 
 Not for intrinsics/extrinsics. Kalibr pairs images by timestamp, so both cameras only need the
 **same clock**, and the board must not move much within the residual sync error:
 
-- The recorder maps EVK4 device time onto host time (software sync, a few ms error); the D455
-  bag is on host time too. Events are reconstructed exactly at the D455 frame times (below).
+- The recorder maps EVK4 device time onto host time (software sync, a few ms error); the RealSense
+  bag is on host time too. Events are reconstructed exactly at the RealSense frame times (below).
 - Move the board **slowly**, or pause at each pose — then a few ms of offset is irrelevant.
-- D455 fps is free to choose (5/15/30). It doesn't affect accuracy, only how many frames you get;
-  15 fps is plenty. Keep D455 exposure short (auto-exposure off) to avoid motion blur.
-- Hardware sync (D455 sync pin → EVK4 trigger-in) only matters for sub-ms alignment of moving
+- RealSense fps is free to choose (15/30). It doesn't affect accuracy, only how many frames you get;
+  15 fps is plenty. Keep exposure short (auto-exposure off) to avoid motion blur.
+- **D435i colour is rolling shutter:** rows are exposed at different times, so a moving board
+  distorts. Hold the board still at each pose (stop-and-go), not continuous motion.
+- Hardware sync (RealSense sync pin → EVK4 trigger-in) only matters for sub-ms alignment of moving
   scenes, e.g. later data fusion — not for calibration. Camera–IMU calibration is the exception
   where time offset matters, and Kalibr estimates it there anyway.
 
@@ -175,33 +179,34 @@ Not for intrinsics/extrinsics. Kalibr pairs images by timestamp, so both cameras
 Inside the `camera_driver` container (cameras fixed, board moved slowly across the full FOV of both):
 
 ```bash
-rosrun rgb_event_camera_system record_calib_d455_evk4.sh 15
-export CALIB_DIR=/calib/calib_d455_evk4_<timestamp>   # printed at the end
+rosrun rgb_event_camera_system record_calib_realsense_evk4.sh 15
+export CAM=d435i                                            # model the recorder detected
+export CALIB_DIR=/mnt/1tb/calibration/calib_${CAM}_evk4_<timestamp>   # printed at the end (/calib/... in the container)
 ```
 
-### 2 — Extract D455 frames → cam0
+### 2 — Extract RealSense frames → cam0
 
 ```bash
 mkdir -p $CALIB_DIR/images
 python3 scripts/extract_rgb_img_from_bag.py \
-  --topic /d455/color/image_raw --bag $CALIB_DIR/d455.bag --output_file $CALIB_DIR/images/cam0
+  --topic /$CAM/color/image_raw --bag $CALIB_DIR/$CAM.bag --output_file $CALIB_DIR/images/cam0
 ```
 
-### 3 — Reconstruct EVK4 frames at the D455 timestamps → cam1
+### 3 — Reconstruct EVK4 frames at the RealSense timestamps → cam1
 
 ```bash
-# D455 frame times (us) that fall inside the EVK4 recording
+# RealSense frame times (us) that fall inside the EVK4 recording
 python3 -c "
 import h5py, os, sys
 d = sys.argv[1]; t = h5py.File(d + '/events_evk4.h5')['t']; t0, t1 = t[0], t[-1]
 ts = sorted(int(f[:-4]) // 1000 for f in os.listdir(d + '/images/cam0'))
-open(d + '/d455_ts.txt', 'w').write('\n'.join(str(x) for x in ts if t0 < x < t1))
+open(d + '/cam0_ts.txt', 'w').write('\n'.join(str(x) for x in ts if t0 < x < t1))
 " $CALIB_DIR
 
 cd ~/event_camera/e2calib
 python python/offline_reconstruction.py \
   --h5file $CALIB_DIR/events_evk4.h5 --height 720 --width 1280 \
-  --timestamps_file $CALIB_DIR/d455_ts.txt \
+  --timestamps_file $CALIB_DIR/cam0_ts.txt \
   --output_folder $CALIB_DIR/images --use_gpu
 mv $CALIB_DIR/images/e2calib $CALIB_DIR/images/cam1
 ```
@@ -241,5 +246,5 @@ docker run --rm -v $CALIB_DIR/kalibr:/data --entrypoint bash kalibr:latest -c '
 ```
 
 Result: `kalibr/pairs-camchain.yaml` (intrinsics + `T_cn_cnm1`), report in `pairs-report-cam.pdf`.
-Aim for reprojection error below ~0.5 px (D455) / ~1 px (EVK4). Higher → hold the board still
+Aim for reprojection error below ~0.5 px (RealSense) / ~1 px (EVK4). Higher → hold the board still
 at each pose, fill the EVK4's narrow view, and cover the image corners.

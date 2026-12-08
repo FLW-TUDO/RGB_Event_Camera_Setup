@@ -1,14 +1,17 @@
 <launch>
-  <!-- Intel RealSense D455: colour stream only by default (calibration needs nothing else).
+  <!-- Intel RealSense (D455 / D435i / D435): colour stream only by default (calibration needs nothing else).
        Depth is off so the IR dot projector stays dark and doesn't spray events into the EVK4.
-       Usage: roslaunch rgb_event_camera_system d455.launch [fps:=15] [depth:=true] [view:=true] -->
-  <arg name="fps"    default="30"   doc="Colour fps: 5, 15, 30, 60"/>
+       camera sets the topic namespace: /<camera>/color/image_raw. The recording scripts pass the
+       detected model (d455, d435i, d435).
+       Usage: roslaunch rgb_event_camera_system realsense.launch camera:=d435i [fps:=15] [depth:=true] [view:=true] -->
+  <arg name="camera" default="realsense"/>
+  <arg name="fps"    default="30"   doc="Colour fps at 1280x720: 6/15/30 (D435i), 5/15/30 (D455)"/>
   <arg name="width"  default="1280"/>
   <arg name="height" default="720"/>
   <arg name="depth"  default="false"/>
-  <!-- Depth aligned to colour (/d455/aligned_depth_to_color/image_raw); only used with depth:=true -->
+  <!-- Depth aligned to colour (/<camera>/aligned_depth_to_color/image_raw); only used with depth:=true -->
   <arg name="align_depth" default="true"/>
-  <!-- IR dot projector, only used with depth:=true. 1 = on (better depth, but the EVK4 may see it), 0 = off -->
+  <!-- IR dot projector, only used with depth:=true. 1 = on (better depth, but the EVK4 sees it), 0 = off -->
   <arg name="emitter" default="1"/>
   <arg name="view"   default="false"/>
   <!-- Manual exposure by default: auto-exposure changes brightness/blur mid-calibration.
@@ -17,13 +20,13 @@
   <arg name="exposure"      default="100" doc="0.1 ms units, 1-10000"/>
   <arg name="gain"          default="64"  doc="0-128"/>
 
-  <param name="/d455/rgb_camera/enable_auto_exposure" value="$(arg auto_exposure)"/>
-  <param name="/d455/rgb_camera/exposure"             value="$(arg exposure)"/>
-  <param name="/d455/stereo_module/emitter_enabled"   value="$(arg emitter)"/>
-  <param name="/d455/rgb_camera/gain"                 value="$(arg gain)"/>
+  <param name="/$(arg camera)/rgb_camera/enable_auto_exposure" value="$(arg auto_exposure)"/>
+  <param name="/$(arg camera)/rgb_camera/exposure"             value="$(arg exposure)"/>
+  <param name="/$(arg camera)/rgb_camera/gain"                 value="$(arg gain)"/>
+  <param name="/$(arg camera)/stereo_module/emitter_enabled"   value="$(arg emitter)"/>
 
   <include file="$(find realsense2_camera)/launch/rs_camera.launch">
-    <arg name="camera"          value="d455"/>
+    <arg name="camera"          value="$(arg camera)"/>
     <arg name="color_width"     value="$(arg width)"/>
     <arg name="color_height"    value="$(arg height)"/>
     <arg name="color_fps"       value="$(arg fps)"/>
@@ -38,8 +41,8 @@
     <arg name="enable_accel"    value="false"/>
   </include>
 
-  <node if="$(arg view)" name="d455_image_view" pkg="image_view" type="image_view" output="screen">
-    <remap from="image" to="/d455/color/image_raw"/>
+  <node if="$(arg view)" name="$(arg camera)_image_view" pkg="image_view" type="image_view" output="screen">
+    <remap from="image" to="/$(arg camera)/color/image_raw"/>
     <param name="autosize" value="true"/>
   </node>
 </launch>
