@@ -124,7 +124,7 @@ rosrun rgb_event_camera_system preview_exposure.sh [rgb_exposure_ms] [rgb_gain] 
 ### Launch Intel RealSense (D455 / D435i / D435)
 
 Driver: `ros-noetic-realsense2-camera` (in the `camera_driver` Docker image). Colour only by
-default; depth is off so the IR projector doesn't trigger events on a nearby event camera.
+default, auto-exposure off, IR projector off (`emitter:=0`) so it doesn't trigger events on a nearby event camera.
 `camera:=` sets the topic namespace — use the model name (`d455`, `d435i`, `d435`); the recording
 scripts detect it automatically.
 
@@ -236,7 +236,7 @@ Writes to `$BAG_DIR/rgbd_<cam>_evk4_<timestamp>/` (`/bags` in the container):
 | `<cam>.bag` | `/<cam>/color/image_raw`, `/<cam>/aligned_depth_to_color/image_raw` (16-bit mm, aligned to colour), both `camera_info`, `/tf_static` |
 | `events_evk4.h5` | EVK4 events (`x, y, p, t[us]`), timestamps on host clock |
 
-The IR projector is **off** by default here: when on, about 90 % of EVK4 events are its dot
+The IR projector is **off** by default (all scripts, `emitter:=0`): when on, about 90 % of EVK4 events are its dot
 pattern (24.6 vs 1.8 M events/s measured with the D455). Without it, depth is weaker on textureless
 surfaces. About 35 MB/s of bag at 15 fps — use `/bags` on the SharedSSD.
 

@@ -9,5 +9,5 @@
 #   IR projector is OFF by default: when on, ~90% of EVK4 events are its pattern (24.6 vs 1.8 Mev/s
 #   measured with the D455). RS_EMITTER=1 turns it on (better depth on textureless surfaces, noisy events).
 #   Same env knobs as record_calib_realsense_evk4.sh (RS_EXPOSURE, RS_GAIN).
-RS_EMITTER="${RS_EMITTER:-0}" DEPTH=true OUT_ROOT="${BAG_DIR:-/bags}" PREFIX=rgbd \
+DEPTH=true OUT_ROOT="${BAG_DIR:-/bags}" PREFIX=rgbd \
     exec "$(dirname "$0")/record_calib_realsense_evk4.sh" "$@"

@@ -7,7 +7,7 @@
 # Usage: rosrun rgb_event_camera_system record_calib_realsense_evk4.sh [fps] [--no-view]
 #   fps: 15 (default) or 30; also 6 (D435i) / 5 (D455)
 #   RS_EXPOSURE (0.1 ms units, default 100 = 10 ms), RS_GAIN (0-128, default 64); auto-exposure is off
-#   DEPTH=true also records aligned depth (+ camera_info, tf_static); RS_EMITTER=0 turns the IR projector off
+#   DEPTH=true also records aligned depth (+ camera_info, tf_static); IR projector off by default (RS_EMITTER=1 turns it on)
 #   OUT_ROOT / PREFIX choose the output folder (default ${CALIB_DIR:-/calib}/calib_<cam>_evk4_<time>)
 # Press ENTER to start recording, Ctrl-C to stop.
 
@@ -39,7 +39,7 @@ roscore & ROSCORE_PID=$!
 sleep 2
 roslaunch rgb_event_camera_system realsense.launch camera:="$CAM" fps:="$FPS" view:="$VIEW" \
     exposure:="${RS_EXPOSURE:-100}" gain:="${RS_GAIN:-64}" \
-    depth:="$DEPTH" emitter:="${RS_EMITTER:-1}" & LAUNCH_PID=$!
+    depth:="$DEPTH" emitter:="${RS_EMITTER:-0}" & LAUNCH_PID=$!
 
 cleanup() {
     trap - INT TERM

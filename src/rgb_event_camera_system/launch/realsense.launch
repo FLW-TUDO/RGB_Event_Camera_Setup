@@ -11,8 +11,8 @@
   <arg name="depth"  default="false"/>
   <!-- Depth aligned to colour (/<camera>/aligned_depth_to_color/image_raw); only used with depth:=true -->
   <arg name="align_depth" default="true"/>
-  <!-- IR dot projector, only used with depth:=true. 1 = on (better depth, but the EVK4 sees it), 0 = off -->
-  <arg name="emitter" default="1"/>
+  <!-- IR dot projector: 0 = off (default, it floods the EVK4 with events), 1 = on (better depth) -->
+  <arg name="emitter" default="0"/>
   <arg name="view"   default="false"/>
   <!-- Manual exposure by default: auto-exposure changes brightness/blur mid-calibration.
        exposure is in units of 0.1 ms (100 = 10 ms). Still tunable live via rqt_reconfigure. -->
